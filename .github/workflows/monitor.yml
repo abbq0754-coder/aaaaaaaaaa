@@ -1,46 +1,51 @@
-on:
-  schedule:
-    - cron: "* * * * *"
-  workflow_dispatch:
+import os
+import requests
+import hashlib
 
-jobs:
-  monitor:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v3
+# قراءة بيانات تيليغرام من أسرار GitHub (Secrets)
+BOT_TOKEN = os.environ.get("TELEGRAM_TOKEN")
+CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID")
 
-      - name: Check and Alert
-        env:
-          TG_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
-          TG_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: |
-          python3 -c "
-          import urllib.request, json, os, hashlib
+# رابط الصفحة التي يراقبها البوت (تأكد من إبقاء رابطك الأصلي هنا إن لم يكن في الـ Secrets)
+URL = os.environ.get("TARGET_URL", "https://ieltsregistration.britishcouncil.org/")
 
-          url = 'https://ieltsregistration.britishcouncil.org/ors/find-test'
-          req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
-          try:
-              with urllib.request.urlopen(req) as response:
-                  html = response.read().decode('utf-8')
-              
-              current_hash = hashlib.md5(html.encode()).hexdigest()
-              state_file = 'state.md5'
+def send_telegram_message(text):
+    url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
+    payload = {
+        "chat_id": CHAT_ID,
+        "text": text,
+        "parse_mode": "HTML"
+    }
+    response = requests.post(url, data=payload)
+    print(f"Telegram response status: {response.status_code}")
+    print(f"Telegram response body: {response.text}")
 
-              if os.path.exists(state_file):
-                  with open(state_file, 'r') as f:
-                      old_hash = f.read().strip()
-              else:
-                  old_hash = ''
+def main():
+    print("جاري التحقق من الصفحة...")
+    try:
+        headers = {"User-Agent": "Mozilla/5.0"}
+        res = requests.get(URL, headers=headers, timeout=20)
+        current_hash = hashlib.md5(res.text.encode("utf-8")).hexdigest()
+    except Exception as e:
+        print(f"خطأ أثناء جلب الصفحة: {e}")
+        current_hash = "error_hash"
 
-              if current_hash != old_hash and old_hash != '':
-                  tg_url = f'https://api.telegram.org/bot{os.environ[\"TG_TOKEN\"]}/sendMessage'
-                  msg = 'تنبيه: تم رصد تغيير في صفحة مواعيد الآيلتس!'
-                  data = urllib.parse.urlencode({'chat_id': os.environ['TG_CHAT_ID'], 'text': msg}).encode()
-                  urllib.request.urlopen(tg_url, data=data)
+    old_hash = ""
+    if os.path.exists("last_hash.txt"):
+        with open("last_hash.txt", "r") as f:
+            old_hash = f.read().strip()
 
-              with open(state_file, 'w') as f:
-                  f.write(current_hash)
-          except Exception as e:
-              print('Error:', e)
-          "
+    # ==========================================================
+    # وضع الاختبار: تم تغيير الشرط إلى if True ليرسل لك رسالة فوراً
+    # ==========================================================
+    if True:
+        send_telegram_message(
+            "✅ <b>تجربة ناجحة!</b>\nالبوت متصل بتيليغرام ويعمل بشكل ممتاز لمراقبة مواعيد IELTS في الجزائر."
+        )
+        with open("last_hash.txt", "w") as f:
+            f.write(current_hash)
+    else:
+        print("لا توجد تغييرات جديدة.")
+
+if __name__ == "__main__":
+    main()
