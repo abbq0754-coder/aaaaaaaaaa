@@ -4,8 +4,7 @@ import hashlib
 
 # قراءة بيانات تيليغرام من أسرار GitHub (Secrets)
 BOT_TOKEN = os.environ.get("TELEGRAM_TOKEN")
-CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID")
-
+CHAT_ID = os.environ.get("CHAT_ID")
 # رابط الصفحة التي يراقبها البوت
 URL = os.environ.get("TARGET_URL", "https://ieltsregistration.britishcouncil.org/")
 
