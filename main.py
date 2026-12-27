@@ -2,6 +2,7 @@ import os
 import re
 import time
 import requests
+import cloudscraper
 
 BOT_TOKEN = os.environ.get("TELEGRAM_TOKEN")
 CHAT_ID = os.environ.get("CHAT_ID")
@@ -16,12 +17,21 @@ NO_DATES_PHRASES = [
     "no dates available",
 ]
 
-# أنماط لاستخراج التواريخ فقط من النص (لتجاهل أي أكواد متغيرة في الصفحة)
+# أنماط لاستخراج التواريخ فقط من النص
 DATE_PATTERNS = [
     r"\b\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+202\d\b",
     r"\b202\d-\d{2}-\d{2}\b",
     r"\b\d{2}/\d{2}/202\d\b",
 ]
+
+# إنشاء متصفح وهمي عبر cloudscraper لتجاوز الحماية
+scraper = cloudscraper.create_scraper(
+    browser={
+        'browser': 'chrome',
+        'platform': 'windows',
+        'desktop': True
+    }
+)
 
 def send_telegram_message(text):
     url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
@@ -55,10 +65,9 @@ def check_once():
     print("جاري التحقق من المواعيد...")
     try:
         headers = {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
             "Accept-Language": "ar,en-US;q=0.9,en;q=0.8"
         }
-        res = requests.get(URL, headers=headers, timeout=20)
+        res = scraper.get(URL, headers=headers, timeout=25)
         page_text = res.text
 
         if res.status_code != 200 or len(page_text) < 500:
@@ -76,7 +85,6 @@ def check_once():
         current_dates = set(extract_dates(page_text))
         old_dates = load_last_dates()
 
-        # مقارنة التواريخ الجديدة بالقديمة
         new_dates = current_dates - old_dates
 
         if new_dates:
@@ -89,7 +97,6 @@ def check_once():
             print(f"تم إرسال تنبيه بمواعيد جديدة: {sorted(new_dates)}")
             save_dates(current_dates)
         elif not current_dates and not old_dates:
-            # اختفت رسالة "لا توجد مواعيد" لكن لم يُلتقط نمط تاريخ واضح
             send_telegram_message(
                 f"⚠️ <b>تغيير في صفحة IELTS!</b>\n"
                 f"اختفت عبارة 'لا توجد مواعيد'، تحقق من الموقع الآن:\n{URL}"
